@@ -19,7 +19,7 @@ jobs:
         run: |
           ZIP_FILE=$(find . -maxdepth 1 -iname "*.zip" | head -n 1)
           if [ -z "$ZIP_FILE" ]; then
-            echo "VoiceCalc ZIP not found in repository root"
+            echo "VoiceCalc ZIP not found"
             exit 1
           fi
           mkdir -p source
@@ -36,13 +36,31 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Fix Java and Kotlin versions
+        run: |
+          PROJECT_DIR=$(find source -name settings.gradle.kts -printf '%h\n' | head -n 1)
+          python3 - "$PROJECT_DIR/app/build.gradle.kts" <<'PY'
+          from pathlib import Path
+          import sys
+
+          p = Path(sys.argv[1])
+          s = p.read_text()
+          if "sourceCompatibility" not in s:
+              s = s.replace("android {", """android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          """, 1)
+          p.write_text(s)
+          PY
+
       - name: Build APK
         run: |
           PROJECT_DIR=$(find source -name settings.gradle.kts -printf '%h\n' | head -n 1)
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "Android project not found"
-            exit 1
-          fi
           gradle -p "$PROJECT_DIR" assembleDebug
 
       - name: Upload APK
@@ -51,3 +69,4 @@ jobs:
           name: VoiceCalc-APK
           path: source/**/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
